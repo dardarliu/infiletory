@@ -39,7 +39,7 @@ A peer-to-peer file inventory where the catalog lives on the server but all file
 - **File catalog** with folder navigation (nested folders, create/move/delete)
 - **Infile** (declare) files from any device with streaming SHA-256 hash
 - **Request** files from other devices
-- **WebRTC transfer** with automatic relay fallback if P2P fails
+- **WebRTC transfer** with automatic relay fallback if P2P fails, SHA-256 verified end-to-end
 - **Recycle bin** with 7-day retention and manual delete
 - **Session management** — remove old sessions, auto-cleanup on sign out
 - **Real-time sync** across all connected devices via WebSocket
