@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: infltry-api
+    runtime: go
+    buildCommand: go build -o api ./cmd/api
+    startCommand: ./api
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_JWKS_URL
+        sync: false
+      - key: ADDR
+        value: ":10000"

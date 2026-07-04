@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.env
+.env.local
+*.exe
+*.exe~
+certs/
+web/.gitignore
+web/AGENTS.md
+web/CLAUDE.md
+web/README.md
+web/public/file.svg
+web/public/globe.svg
+web/public/next.svg
+web/public/vercel.svg
+web/public/window.svg
