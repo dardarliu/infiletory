@@ -2,6 +2,7 @@ services:
   - type: web
     name: infltry-api
     runtime: go
+    rootDir: server
     buildCommand: go build -o api ./cmd/api
     startCommand: ./api
     envVars:
