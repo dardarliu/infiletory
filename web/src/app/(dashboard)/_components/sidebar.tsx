@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useWebSocket } from "@/lib/websocket-context";
 import { useDevices } from "@/lib/device-context";
 import { useFolders } from "@/lib/folders-context";
+import { api } from "@/lib/api";
 
 type Props = {
   user: { email: string };
@@ -21,10 +22,30 @@ const NAV = [
 
 export default function Sidebar({ user, onLogout }: Props) {
   const pathname = usePathname();
-  const { connected } = useWebSocket();
+  const { connected, subscribe } = useWebSocket();
   const { deviceId, devices } = useDevices();
   const { folders, currentFolderId, setCurrentFolder } = useFolders();
   const [open, setOpen] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+
+  const loadPendingCount = useCallback(async () => {
+    const res = await api("/api/requests").catch(() => null);
+    if (res?.ok) {
+      const data = await res.json();
+      const incoming = data.incoming || [];
+      setPendingCount(incoming.filter((r: any) => r.status === "pending").length);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPendingCount();
+  }, [loadPendingCount]);
+
+  useEffect(() => {
+    const unsub1 = subscribe("job:new", () => loadPendingCount());
+    const unsub2 = subscribe("catalog:updated", () => loadPendingCount());
+    return () => { unsub1(); unsub2(); };
+  }, [subscribe, loadPendingCount]);
 
   const currentDevice = devices.find((d) => d.id === deviceId);
   const rootFolders = folders.filter((f) => f.parent_id === null);
@@ -53,11 +74,16 @@ export default function Sidebar({ user, onLogout }: Props) {
           <Link
             key={item.href}
             href={item.href}
-            className={`block px-2 py-1 text-xs ${
+            className={`flex items-center justify-between px-2 py-1 text-xs ${
               pathname === item.href ? "bg-[#111] text-[#fafafa]" : "text-[#737373] hover:text-[#fafafa]"
             }`}
           >
             {item.label}
+            {item.label === "requests" && pendingCount > 0 && (
+              <span className="bg-[#fafafa] text-[#0a0a0a] text-[10px] font-medium px-1.5 py-0.5 rounded-full leading-none">
+                {pendingCount}
+              </span>
+            )}
           </Link>
         ))}
       </nav>

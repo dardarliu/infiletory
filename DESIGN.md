@@ -1,4 +1,4 @@
-# Infltry — Peer-to-Peer Cloud Drive
+# Infiletory — Peer-to-Peer Cloud Drive
 
 ## Concept
 
@@ -11,7 +11,7 @@ A cloud drive where the file catalog lives on the server but all file bytes live
 ```
 ┌────────────────┐       JWKS        ┌───────────────┐
 │  Auth Service  │◄─────────────────►│  Go API       │
-│  (Vercel)      │                   │  (Oracle VM)  │
+│  (Vercel)      │                   │  (Render)     │
 └────────────────┘                   │               │
                                      │  - catalog    │
 ┌────────────────┐   WebSocket +     │  - job board  │
@@ -33,18 +33,15 @@ A cloud drive where the file catalog lives on the server but all file bytes live
 
 | Component | Service | Free Tier Details |
 |-----------|---------|-------------------|
-| Go API + WebSocket + relay | Oracle Cloud Always Free | 4 ARM cores, 24GB RAM, 50GB disk, unlimited duration |
+| Go API + WebSocket + relay | Render | Free tier, auto-HTTPS, Docker or native build |
 | PostgreSQL database | Neon | 0.5GB storage, autoscaling compute, always free |
 | Web UI (Next.js) | Vercel | 100GB bandwidth/mo, serverless functions, free for personal |
 | Auth Service (existing) | Vercel | Already deployed |
 | Domain (optional) | Cloudflare free | DNS + free SSL |
-| TLS certificate (API) | Let's Encrypt | Free, auto-renewing via certbot |
 
-### Oracle Cloud Setup
-- Create an Always Free Ampere A1 instance (Ubuntu)
-- Open ports: 443 (HTTPS), custom WebSocket port
-- Run Go binary as a systemd service
-- Let's Encrypt for TLS
+### Render Setup
+- Deploy Go binary via `render.yaml` (auto-detected)
+- HTTPS handled automatically by Render
 
 ### Neon Postgres
 - Use the same Neon account as the Auth service (separate database)
@@ -204,9 +201,15 @@ POST   /api/trash/restore       {hash, device_id?}
   → If device_id provided: restores that one source (clears revoked_at + expires_at)
   → If no device_id: restores ALL revoked sources for this file
   ← {hash, name, size, folder_id, sources: [...]}
+
+POST   /api/trash/delete        {hash, device_id?}
+  → If device_id provided: permanently deletes that revoked source
+  → If no device_id: permanently deletes ALL revoked sources for this file
+  → If no sources remain, deletes the file entry
+  ← 204
 ```
 
-No manual permanent deletion. Revoked sources are only hard-deleted by the server after 7 days.
+Revoked sources are also automatically hard-deleted by the server cleanup job after 7 days.
 
 ### Requests (Job Board)
 
@@ -440,7 +443,7 @@ POST /api/trash/restore {hash, device_id?}
 - Background job runs hourly
 - Deletes source rows where `expires_at < NOW()`
 - If a file has zero sources remaining (all expired), deletes the file row too
-- This is the ONLY way data is permanently deleted
+- Users can also manually delete revoked sources via `POST /api/trash/delete`
 
 ### Re-declaring a revoked source
 If a user declares a file from a device that already has a revoked source for it, the source is restored automatically (same as explicit restore).
@@ -476,7 +479,7 @@ If a user declares a file from a device that already has a revoked source for it
 | No file storage on server | Zero hosting cost for data, but both parties must be online simultaneously |
 | No auto-declare on download | User controls what they're sources for, but requires manual action to increase availability |
 | Revocation on sources, not files | Granular control (revoke from one device, keep others); slightly more complex model |
-| 7-day retention, no manual permanent delete | Protects against accidental revocation; user must wait 7 days to fully clean catalog |
+| 7-day retention with optional manual delete | Protects against accidental revocation by default; users can still permanently delete from trash immediately if desired |
 | Declarations permanent until revoked | Files never disappear unexpectedly, but stale entries possible if user forgets to revoke |
 | Postgres over SQLite | Needed for multi-user concurrency; Neon free tier sufficient |
 | WebSocket for notifications | Real-time UX, but adds connection state management complexity |
@@ -501,7 +504,7 @@ If a user declares a file from a device that already has a revoked source for it
 **Mitigation**: Stream-hash using SubtleCrypto with `File.slice()`. Show progress bar. Constant memory usage regardless of file size.
 
 ### 4. Single Point of Failure
-**Problem**: Oracle VM goes down = entire system unavailable (catalog + signaling). Active WebRTC transfers would continue (already connected) but no new transfers can start.
+**Problem**: Render instance goes down = entire system unavailable (catalog + signaling). Active WebRTC transfers would continue (already connected) but no new transfers can start.
 
 **Mitigation**: Acceptable for v1 portfolio project. For production: multiple instances behind a load balancer.
 
@@ -509,7 +512,7 @@ If a user declares a file from a device that already has a revoked source for it
 
 ## v1 Scope
 
-1. **Go server** on Oracle Cloud:
+1. **Go server** on Render:
    - JWT verification via JWKS
    - REST API: devices, folders, files, sources, requests, trash
    - WebSocket for presence, notifications, and WebRTC signaling

@@ -30,7 +30,7 @@ export default function RegisterPage() {
     return (
       <div className="flex min-h-dvh items-center justify-center px-4">
         <div className="w-full max-w-xs text-center space-y-4">
-          <h1 className="text-xl font-semibold">infltry</h1>
+          <h1 className="text-xl font-semibold">infiletory</h1>
           <p className="text-xs text-[#737373]">check your email to verify your account, then sign in.</p>
           <Link href="/login" className="inline-block text-xs text-[#fafafa] hover:underline">
             go to sign in
@@ -44,7 +44,7 @@ export default function RegisterPage() {
     <div className="flex min-h-dvh items-center justify-center px-4">
       <div className="w-full max-w-xs space-y-6">
         <div className="text-center">
-          <h1 className="text-xl font-semibold">infltry</h1>
+          <h1 className="text-xl font-semibold">infiletory</h1>
           <p className="text-xs text-[#737373] mt-1">create your account</p>
         </div>
 

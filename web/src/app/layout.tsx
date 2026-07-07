@@ -3,7 +3,7 @@ import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
 
 export const metadata: Metadata = {
-  title: "Infltry",
+  title: "Infiletory",
   description: "Your file inventory across every device",
 };
 

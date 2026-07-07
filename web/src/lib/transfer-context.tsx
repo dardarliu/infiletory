@@ -20,12 +20,15 @@ export type TransferState = {
   status: "awaiting-file" | "connecting" | "transferring" | "relay" | "hashing" | "done" | "failed";
   progress: number; // 0-100
   error?: string;
+  _lastActivity?: number;
+  _settledAt?: number;
 };
 
 type TransferContextType = {
   transfers: TransferState[];
   startSend: (requestId: string, fileName: string, hash: string) => void;
   provideFile: (requestId: string, file: File) => void;
+  dismissTransfer: (requestId: string) => void;
 };
 
 const TransferContext = createContext<TransferContextType | null>(null);
@@ -45,15 +48,23 @@ export function TransferProvider({ children }: { children: ReactNode }) {
   useEffect(() => { transfersRef.current = transfers; }, [transfers]);
 
   const updateTransfer = useCallback((requestId: string, update: Partial<TransferState>) => {
+    const now = Date.now();
     setTransfers((prev) =>
-      prev.map((t) => (t.requestId === requestId ? { ...t, ...update } : t))
+      prev.map((t) => {
+        if (t.requestId !== requestId) return t;
+        const merged = { ...t, ...update, _lastActivity: now };
+        if (update.status === "done" || update.status === "failed") {
+          merged._settledAt = now;
+        }
+        return merged;
+      })
     );
   }, []);
 
   const addTransfer = useCallback((t: TransferState) => {
     setTransfers((prev) => {
       if (prev.find((x) => x.requestId === t.requestId)) return prev;
-      return [...prev, t];
+      return [...prev, { ...t, _lastActivity: Date.now() }];
     });
   }, []);
 
@@ -61,17 +72,54 @@ export function TransferProvider({ children }: { children: ReactNode }) {
     setTransfers((prev) => prev.filter((t) => t.requestId !== requestId));
   }, []);
 
+  // --- Auto-cleanup for terminal states ---
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now();
+      setTransfers((prev) => prev.filter((t) => {
+        if (!t._settledAt) return true;
+        if (t.status === "done" && now - t._settledAt > 3000) return false;
+        if (t.status === "failed" && now - t._settledAt > 8000) return false;
+        return true;
+      }));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // --- Stall detection: remove entries stuck in non-terminal states ---
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now();
+      setTransfers((prev) => prev.map((t) => {
+        if (!t._lastActivity) return t;
+        const stalled = now - t._lastActivity;
+        if (t.status === "awaiting-file" && stalled > 60_000) {
+          return { ...t, status: "failed" as const, error: "timed out", _settledAt: now };
+        }
+        if (t.status === "connecting" && t.direction === "send" && stalled > 30_000) {
+          return { ...t, status: "failed" as const, error: "connection timed out", _settledAt: now };
+        }
+        if ((t.status === "relay" || t.status === "transferring") && stalled > 60_000) {
+          return { ...t, status: "failed" as const, error: "transfer stalled", _settledAt: now };
+        }
+        return t;
+      }));
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
   // --- SOURCE SIDE: Accept was called, now we wait for user to pick file ---
   const startSend = useCallback((requestId: string, fileName: string, hash: string) => {
+    const now = Date.now();
     setTransfers((prev) => {
       const existing = prev.find((x) => x.requestId === requestId);
       if (existing) {
         return prev.map((t) => t.requestId === requestId
-          ? { ...t, status: "awaiting-file" as const, progress: 0, error: undefined }
+          ? { ...t, status: "awaiting-file" as const, progress: 0, error: undefined, _lastActivity: now, _settledAt: undefined }
           : t
         );
       }
-      return [...prev, { requestId, fileName, hash, direction: "send" as const, status: "awaiting-file" as const, progress: 0 }];
+      return [...prev, { requestId, fileName, hash, direction: "send" as const, status: "awaiting-file" as const, progress: 0, _lastActivity: now }];
     });
   }, []);
 
@@ -572,7 +620,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <TransferContext.Provider value={{ transfers, startSend, provideFile }}>
+    <TransferContext.Provider value={{ transfers, startSend, provideFile, dismissTransfer: removeTransfer }}>
       <TransferMetaContext.Provider value={{ registerReceiveExpectation }}>
         {children}
       </TransferMetaContext.Provider>

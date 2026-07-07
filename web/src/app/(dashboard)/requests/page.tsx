@@ -109,7 +109,7 @@ export default function RequestsPage() {
     const t = getTransfer(requestId);
     if (!t) return null;
     if (t.status === "transferring" && t.progress >= 0) return `${t.progress}%`;
-    if (t.status === "awaiting-file") return "select file...";
+    if (t.status === "awaiting-file") return "waiting for file...";
     if (t.status === "connecting") return "connecting...";
     if (t.status === "relay") return "relay...";
     if (t.status === "hashing") return "verifying...";
@@ -134,7 +134,7 @@ export default function RequestsPage() {
         <p className="text-xs text-[#525252]">loading...</p>
       ) : (<>
       <div className="mb-6">
-        <h3 className="text-xs text-[#737373] mb-2">incoming (files others want from you)</h3>
+        <h3 className="text-xs text-[#737373] mb-2">incoming — your other sessions need these files</h3>
         {incoming.length === 0 ? (
           <p className="text-xs text-[#525252]">no incoming requests</p>
         ) : (
@@ -173,7 +173,7 @@ export default function RequestsPage() {
       </div>
 
       <div>
-        <h3 className="text-xs text-[#737373] mb-2">outgoing (files you requested)</h3>
+        <h3 className="text-xs text-[#737373] mb-2">outgoing — files you requested from other sessions</h3>
         {outgoing.filter((r) => r.status !== "completed").length === 0 ? (
           <p className="text-xs text-[#525252]">no outgoing requests</p>
         ) : (

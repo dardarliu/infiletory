@@ -127,9 +127,9 @@ export default function FilesPage() {
     >
       <div className="flex items-center gap-1 mb-4 text-xs">
         <button onClick={() => setCurrentFolder(null)} className="text-[#737373] hover:text-[#fafafa]">/</button>
-        {breadcrumb.map((f) => (
+        {breadcrumb.map((f, i) => (
           <span key={f.id} className="flex items-center gap-1">
-            <span className="text-[#525252]">/</span>
+            {i > 0 && <span className="text-[#525252]">/</span>}
             <button onClick={() => setCurrentFolder(f.id)} className="text-[#737373] hover:text-[#fafafa]">{f.name}</button>
           </span>
         ))}
@@ -172,7 +172,7 @@ export default function FilesPage() {
       {childFolders.length > 0 && (
         <div className="space-y-1 mb-4">
           {childFolders.map((f) => (
-            <div key={f.id} className="flex items-center justify-between px-3 py-2 border border-[#222]">
+            <div key={f.id} className="flex items-center justify-between px-3 py-2 border border-[#222]" onDoubleClick={() => setCurrentFolder(f.id)}>
               <button onClick={() => setCurrentFolder(f.id)} className="text-xs hover:text-[#fafafa] text-[#737373]">
                 {f.name}/
               </button>
@@ -188,7 +188,7 @@ export default function FilesPage() {
         <p className="text-xs text-[#525252]">loading...</p>
       ) : files.length === 0 && childFolders.length === 0 ? (
         <p className="text-xs text-[#525252]">
-          empty. infile or drag and drop here.
+          no files here. declare files or drag and drop.
         </p>
       ) : (
         <div className="space-y-1">

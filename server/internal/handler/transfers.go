@@ -57,6 +57,8 @@ func (h *Handler) AcceptTransfer(w http.ResponseWriter, r *http.Request, userID 
 		},
 	})
 
+	h.notifyCatalogUpdate(userID)
+
 	w.WriteHeader(http.StatusOK)
 }
 

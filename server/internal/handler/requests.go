@@ -28,9 +28,20 @@ func (h *Handler) CreateRequest(w http.ResponseWriter, r *http.Request, userID s
 		return
 	}
 
+	// Reject duplicate pending/matched/transferring request for same file from same device
+	var existingCount int
+	err := h.pool.QueryRow(r.Context(), `
+		SELECT COUNT(*) FROM requests
+		WHERE hash = $1 AND user_id = $2 AND requester = $3 AND status IN ('pending', 'matched', 'transferring')`,
+		req.Hash, userID, deviceID).Scan(&existingCount)
+	if err == nil && existingCount > 0 {
+		http.Error(w, "a request for this file is already in progress", http.StatusConflict)
+		return
+	}
+
 	// Verify file has active sources from OTHER devices
 	var otherSourceCount int
-	err := h.pool.QueryRow(r.Context(), `
+	err = h.pool.QueryRow(r.Context(), `
 		SELECT COUNT(*) FROM sources
 		WHERE hash = $1 AND user_id = $2 AND revoked_at IS NULL AND device_id != $3`,
 		req.Hash, userID, deviceID).Scan(&otherSourceCount)

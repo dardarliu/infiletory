@@ -4,16 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Infltry** (infiletory) — a peer-to-peer file inventory where the catalog lives on the server but all file bytes live on user devices. Transfers happen via WebRTC (direct P2P) with server relay as fallback. Each user's data is fully isolated.
+**Infiletory** — a peer-to-peer file inventory where the catalog lives on the server but all file bytes live on user devices. Transfers happen via WebRTC (direct P2P) with server relay as fallback. Each user's data is fully isolated.
 
 ## Tech Stack
 
-- **API Server**: Go, deployed on Oracle Cloud Always Free (ARM, systemd service)
+- **API Server**: Go, deployed on Render (free tier, auto-HTTPS)
 - **Database**: PostgreSQL on Neon free tier, accessed via `pgx`
 - **Frontend**: Next.js on Vercel
 - **Auth**: External auth service (Vercel), JWT verified via JWKS using `github.com/lestrrat-go/jwx/v2`
 - **Real-time**: WebSocket for presence/notifications/signaling; WebRTC DataChannel for file transfer
-- **TLS**: Let's Encrypt via certbot
 
 ## Architecture
 
@@ -23,7 +22,7 @@ Key data flow: catalog mutations go through REST; signaling and notifications go
 
 ## Key Design Constraints
 
-- Revocation is per-source (device), not per-file. A file with all sources revoked appears in trash but persists 7 days before hard-delete.
+- Revocation is per-source (device), not per-file. A file with all sources revoked appears in trash. Users can manually delete from trash or wait for automatic hard-delete after 7 days.
 - Re-declaring a file from a device that has a revoked source restores that source automatically.
 - No file bytes are stored server-side. Both parties must be online simultaneously.
 - Server relay is rate-limited: 10 GB/user/day, 3 concurrent relay transfers.
@@ -34,7 +33,9 @@ Key data flow: catalog mutations go through REST; signaling and notifications go
 
 `files` (keyed by hash+user_id) → `sources` (which devices have it) → `requests` (job board for transfers). A file exists in the catalog as long as it has any source (active or within 7-day revocation window). Folders are virtual organization only.
 
-## Build & Run (Server)
+## Build & Run
+
+### Server (Go)
 
 ```bash
 cd server
@@ -43,12 +44,66 @@ go mod tidy
 go run ./cmd/api
 ```
 
-Run migrations against your Neon database manually:
+Go module path: `infltry/server`. Required env vars: `DATABASE_URL`, `AUTH_JWKS_URL`. Optional: `ADDR` (default `:8080`), `TLS_CERT`, `TLS_KEY`.
+
+Local TLS certs for development are in `certs/` (mkcert-generated).
+
+Run migrations manually:
 ```bash
-psql $DATABASE_URL -f migrations/001_initial.sql
+psql $DATABASE_URL -f server/migrations/001_initial.sql
 ```
 
-Required env vars: `DATABASE_URL`, `AUTH_JWKS_URL`. Optional: `ADDR` (default `:8080`).
+### Frontend (Next.js)
+
+```bash
+cd web
+npm install
+npm run dev       # starts dev server (Turbopack)
+npm run build     # production build
+npm run lint      # ESLint (flat config)
+```
+
+Env: copy `web/.env.local.example` to `web/.env.local`.
+
+**Important**: This uses Next.js 16 which has breaking changes from earlier versions. Always read the relevant guide in `web/node_modules/next/dist/docs/` before writing frontend code.
+
+## Testing
+
+### Server integration tests
+
+Tests hit a real Postgres database (no mocks). Skipped automatically if `DATABASE_URL` is unset.
+
+```bash
+cd server
+go test ./...                              # all tests
+go test ./internal/handler -run TestCreateDevice  # single test
+```
+
+### Frontend unit tests (Vitest)
+
+```bash
+cd web
+npx vitest             # watch mode
+npx vitest run         # single run
+npx vitest run src/test/format.test.ts  # single file
+```
+
+## Server Package Layout
+
+- `cmd/api/main.go` — entrypoint, wires up DB, auth, hub, HTTP server
+- `internal/auth/` — JWT/JWKS verification
+- `internal/db/` — pgxpool connection helper
+- `internal/handler/` — all HTTP handlers + CORS + WebSocket upgrade. Routes registered in `handler.go:Register()`
+- `internal/ws/` — WebSocket hub: connection lifecycle, presence broadcast, signal forwarding, relay coordination
+- `internal/cleanup/` — hourly job that hard-deletes expired revoked sources
+
+Handler files map 1:1 to resources: `devices.go`, `files.go`, `folders.go`, `requests.go`, `transfers.go`, `trash.go`, `relay.go`, `websocket.go`.
+
+## Frontend Structure
+
+- `src/app/(auth)/` — login/register pages
+- `src/app/(dashboard)/` — authenticated layout with sidebar, file browser, requests, sessions, trash
+- `src/lib/` — shared logic: API client, auth/device/folder/transfer/websocket React contexts, types
 
 ## Transfer Flow
 
